@@ -1,0 +1,135 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Currency {
+  STARS
+  TON
+  GIFT_MODE
+}
+
+enum RoomStatus {
+  OPEN
+  LOCKED
+  STARTED
+  SETTLED
+  CANCELLED
+}
+
+enum DepositStatus {
+  PENDING
+  CONFIRMED
+  REFUNDED
+  FAILED
+}
+
+enum GameType {
+  ROULETTE
+  COINFLIP
+}
+
+model User {
+  id           String   @id @default(uuid())
+  tgId         BigInt   @unique
+  username     String?
+  createdAt    DateTime @default(now())
+  refCode      String   @unique
+  referrerId   String?
+  referrer     User?    @relation("Ref", fields: [referrerId], references: [id])
+  referees     User[]   @relation("Ref")
+  deposits     Deposit[]
+  ledger       LedgerEntry[]
+  roomPlayers  RoomPlayer[]
+  staking      StakingPosition[]
+}
+
+model Room {
+  id            String     @id @default(uuid())
+  currency      Currency
+  stakeAmount   Decimal    @db.Decimal(36, 18)
+  maxPlayers    Int
+  status        RoomStatus @default(OPEN)
+  gameType      GameType
+  createdAt     DateTime   @default(now())
+  createdById   String?
+  createdBy     User?      @relation(fields: [createdById], references: [id])
+  startAt       DateTime?
+  startOnFill   Boolean    @default(false)
+
+  serverSeedHash String
+  serverSeedReveal String?
+
+  players       RoomPlayer[]
+  game          Game?
+}
+
+model RoomPlayer {
+  id        String   @id @default(uuid())
+  roomId    String
+  room      Room     @relation(fields: [roomId], references: [id])
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+  createdAt DateTime @default(now())
+  depositId String?
+  deposit   Deposit? @relation(fields: [depositId], references: [id])
+  clientSeed String?
+
+  @@unique([roomId, userId])
+}
+
+model Deposit {
+  id          String       @id @default(uuid())
+  userId      String
+  user        User         @relation(fields: [userId], references: [id])
+  currency    Currency
+  amount      Decimal      @db.Decimal(36, 18)
+  status      DepositStatus @default(PENDING)
+  provider    String       // "STARS" | "TON"
+  providerRef String?      // e.g. telegram charge id or ton tx hash
+  meta        Json?
+  createdAt   DateTime     @default(now())
+}
+
+model LedgerEntry {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+  currency  Currency
+  amount    Decimal  @db.Decimal(36, 18) // + credit, - debit
+  reason    String
+  refId     String?
+  createdAt DateTime @default(now())
+}
+
+model Game {
+  id        String   @id @default(uuid())
+  roomId    String   @unique
+  room      Room     @relation(fields: [roomId], references: [id])
+  result    Json?
+  settledAt DateTime?
+}
+
+model ReferralReward {
+  id          String   @id @default(uuid())
+  referrerId  String
+  refereeId   String
+  currency    Currency
+  amount      Decimal  @db.Decimal(36, 18)
+  sourceGameId String?
+  createdAt   DateTime @default(now())
+}
+
+model StakingPosition {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+  currency  Currency
+  amount    Decimal  @db.Decimal(36, 18)
+  startedAt DateTime @default(now())
+  lockUntil DateTime
+}
